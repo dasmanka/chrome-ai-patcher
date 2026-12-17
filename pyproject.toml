@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chrome-ai-patcher"
+version = "0.1.0"
+description = "Smart cross-platform CLI to enable Gemini in Chrome (Glic) & Chrome AI on Chrome 155+ by safely patching Local State and Zstandard-compressed V2 variation seeds."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Vlad", email = "garnov.channel@gmail.com" }]
+keywords = ["chrome", "gemini", "glic", "chrome-ai", "variations", "zstd", "protobuf"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "psutil>=6.0.0",
+    "zstandard>=0.23.0; python_version < '3.14'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+chrome-ai-patcher = "chrome_ai_patcher.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/dasmanka/chrome-ai-patcher"
+Repository = "https://github.com/dasmanka/chrome-ai-patcher"
+Issues = "https://github.com/dasmanka/chrome-ai-patcher/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chrome_ai_patcher"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
