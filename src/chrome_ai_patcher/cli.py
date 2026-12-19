@@ -11,6 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from chrome_ai_patcher import __version__
+from chrome_ai_patcher.autostart import (
+    get_autostart_status,
+    install_autostart,
+    read_last_auto_log,
+    remove_autostart,
+    run_auto_patch,
+)
 from chrome_ai_patcher.backup import (
     DEFAULT_BACKUP_ROOT,
     create_backup,
@@ -87,6 +94,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p_patch.add_argument("--labs", action="store_true", help="Also add Glic flags to enabled_labs_experiments.")
     p_patch.add_argument("--launch-args", action="store_true", help="Restart Chrome with US country override flags.")
     p_patch.add_argument("--verify", action="store_true", help="Re-check state briefly after relaunching Chrome.")
+    p_patch.add_argument(
+        "--auto",
+        action="store_true",
+        help="Silent background mode: patch only if needed and only when Chrome is not running.",
+    )
 
     p_res = sub.add_parser("restore", help="Restore a verified SHA-256 backup snapshot.")
     p_res.add_argument("snapshot", nargs="?", default=None, help="Backup ID or path (default: latest).")
@@ -100,6 +112,21 @@ def _build_parser() -> argparse.ArgumentParser:
     p_bak = sub.add_parser("backups", help="List saved backup snapshots.")
     p_bak.add_argument("--backup-dir", type=Path, default=DEFAULT_BACKUP_ROOT)
     p_bak.add_argument("--json", action="store_true")
+
+    sub.add_parser("gui", help="Launch the user-friendly desktop app.")
+
+    p_auto = sub.add_parser("autostart", help="Manage silent automatic patching on OS login.")
+    p_auto.add_argument("action", choices=["install", "status", "remove"])
+    p_auto.add_argument("--country", default="us")
+    p_auto.add_argument("--profile-prefs", action="store_true")
+    p_auto.add_argument("--labs", action="store_true")
+    p_auto.add_argument("--json", action="store_true")
+
+    p_sc = sub.add_parser("shortcut", help="Create a Desktop shortcut for Chrome (AI Mode).")
+    p_sc.add_argument("--channel", default="stable", choices=["stable", "beta", "dev", "canary"])
+    p_sc.add_argument("--country", default="us")
+    p_sc.add_argument("--dir", type=Path, default=None, help="Target directory (default: Desktop).")
+    p_sc.add_argument("--json", action="store_true")
     return p
 
 
@@ -194,6 +221,19 @@ def _cmd_patch(args: argparse.Namespace) -> int:
     if len(country) != 2 or not country.isascii() or not country.isalpha():
         print(f"Error: --country must be a 2-letter ISO code, got {args.country!r}", file=sys.stderr)
         return 2
+
+    if args.auto:
+        res = run_auto_patch(
+            channels=args.channel,
+            custom_user_data_dir=args.user_data_dir,
+            country=country,
+            backup_root=args.backup_dir,
+            profile_prefs=args.profile_prefs,
+            labs=args.labs,
+        )
+        if args.json:
+            print(json.dumps(res, indent=2))
+        return 0
 
     installs = discover_installations(args.channel, args.user_data_dir)
     if not installs:
@@ -315,13 +355,60 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_autostart(args: argparse.Namespace) -> int:
+    if args.action == "install":
+        st = install_autostart(
+            country=args.country.strip().lower(),
+            profile_prefs=args.profile_prefs,
+            labs=args.labs,
+        )
+    elif args.action == "remove":
+        st = remove_autostart()
+    else:
+        st = get_autostart_status()
+
+    last_log = read_last_auto_log()
+    if args.json:
+        print(json.dumps({**asdict(st), "last_log": last_log}, indent=2))
+        return 0
+    state = _c("32", "ENABLED") if st.enabled else _c("33", "DISABLED")
+    print(f"Autostart ({st.platform}): {state}")
+    print(f"  Location: {st.location}")
+    if st.command:
+        print(f"  Command:  {st.command}")
+    if last_log:
+        print(f"  Last log: {last_log}")
+    return 0
+
+
+def _cmd_shortcut(args: argparse.Namespace) -> int:
+    from chrome_ai_patcher.shortcuts import create_chrome_ai_shortcut
+
+    path = create_chrome_ai_shortcut(
+        channel=args.channel,
+        country=args.country.strip().lower(),
+        target_dir=args.dir,
+    )
+    if args.json:
+        print(json.dumps({"shortcut": str(path)}, indent=2))
+    else:
+        print(_c("32", f"Desktop shortcut created: {path}"))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     if not args.command:
+        if getattr(sys, "frozen", False):
+            from chrome_ai_patcher.gui import launch_gui
+            return launch_gui()
         parser.print_help()
         return 0
     try:
+        if args.command == "gui":
+            from chrome_ai_patcher.gui import launch_gui
+            return launch_gui()
         if args.command in ("doctor", "status"):
             return _cmd_doctor(args)
         if args.command == "patch":
@@ -330,6 +417,10 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_restore(args)
         if args.command == "backups":
             return _cmd_backups(args)
+        if args.command == "autostart":
+            return _cmd_autostart(args)
+        if args.command == "shortcut":
+            return _cmd_shortcut(args)
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

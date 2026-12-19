@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chrome-ai-patcher"
-version = "0.1.0"
+version = "0.2.0"
 description = "Smart cross-platform CLI to enable Gemini in Chrome (Glic) & Chrome AI on Chrome 155+ by safely patching Local State and Zstandard-compressed V2 variation seeds."
 readme = "README.md"
 license = { text = "MIT" }
@@ -35,6 +35,9 @@ dev = [
 
 [project.scripts]
 chrome-ai-patcher = "chrome_ai_patcher.cli:main"
+
+[project.gui-scripts]
+chrome-ai-patcher-gui = "chrome_ai_patcher.gui:launch_gui"
 
 [project.urls]
 Homepage = "https://github.com/dasmanka/chrome-ai-patcher"

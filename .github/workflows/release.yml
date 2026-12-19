@@ -1,0 +1,75 @@
+name: Release Standalone Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: ChromeAIPatcher-Windows.exe
+            pyinstaller_args: "--onefile --windowed --name ChromeAIPatcher-Windows"
+          - os: macos-latest
+            artifact: ChromeAIPatcher-macOS.zip
+            pyinstaller_args: "--onedir --windowed --name ChromeAIPatcher"
+          - os: ubuntu-latest
+            artifact: ChromeAIPatcher-Linux
+            pyinstaller_args: "--onefile --name ChromeAIPatcher-Linux"
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tk on Ubuntu
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install package and PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller .
+
+      - name: Build standalone app
+        shell: bash
+        run: |
+          pyinstaller --clean --noconfirm ${{ matrix.pyinstaller_args }} scripts/app_entry.py
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            cd dist && zip -r ChromeAIPatcher-macOS.zip ChromeAIPatcher.app
+          fi
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+            --title "Chrome AI Patcher ${GITHUB_REF_NAME}" \
+            --generate-notes
